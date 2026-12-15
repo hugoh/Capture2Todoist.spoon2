@@ -135,6 +135,11 @@ const Fastmail2Todoist = {
       Fastmail2Todoist.capture();
     },
   },
+
+  /** The hotkeys that `hotkeys: "default"` binds. */
+  defaultHotkeys: {
+    capture: [["ctrl", "alt", "cmd"], "i"],
+  },
 };
 
 module.exports = Fastmail2Todoist;

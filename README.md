@@ -18,9 +18,9 @@ double-click `Fastmail2Todoist.spoon2`.
 ## Configure
 
 ```js
-hs.spoons
-  .load("Fastmail2Todoist")
-  .bindHotkeys({ capture: [["ctrl", "alt", "cmd"], "i"] });
+hs.spoons.use("Fastmail2Todoist", {
+  hotkeys: "default", // capture on ctrl+alt+cmd+I
+});
 ```
 
 ## Develop
