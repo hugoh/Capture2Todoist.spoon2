@@ -337,3 +337,130 @@ for (const [name, bundleID, titleAttribute] of [
     assert.equal(captured(ctl)[0], "Example");
   });
 }
+
+function open(t, bundleID, url, configure = () => {}) {
+  const env = setup(t, { running: false });
+  const { ctl, spoon } = env;
+  configure(spoon);
+  const webArea = ctl.element({
+    role: "AXWebArea",
+    attributes: { AXURL: ctl.url(url), AXTitle: "Example" },
+  });
+  front(ctl, bundleID, ctl.element({ role: "AXWindow", children: [webArea] }));
+  spoon.capture();
+  return env;
+}
+
+for (const bundleID of [
+  "com.brave.Browser",
+  "com.microsoft.edgemac",
+  "com.vivaldi.Vivaldi",
+  "com.operasoftware.Opera",
+  "app.zen-browser.zen",
+  "com.kagi.kagimacOS",
+]) {
+  test(`built-in browser: ${bundleID}`, (t) => {
+    const { ctl } = open(t, bundleID, "https://example.com/");
+    assert.equal(captured(ctl)[1], "[Open page](https://example.com/)");
+  });
+}
+
+test("sources: an added app captures any web page by default", (t) => {
+  const { ctl } = open(t, "com.example.App", "https://example.com/", (s) => {
+    s.sources["com.example.App"] = {};
+  });
+  assert.equal(captured(ctl)[1], "[Open page](https://example.com/)");
+});
+
+test("sources: match and label", (t) => {
+  const { ctl } = open(t, "com.example.App", "https://tickets.test/7", (s) => {
+    s.sources["com.example.App"] = {
+      match: /^https:\/\/tickets\.test\//,
+      label: "Open ticket",
+    };
+  });
+  assert.equal(captured(ctl)[1], "[Open ticket](https://tickets.test/7)");
+});
+
+test("sources: a page that doesn't match is refused, with the source's message", (t) => {
+  const { ctl } = open(t, "com.example.App", "https://other.test/", (s) => {
+    s.sources["com.example.App"] = {
+      match: /^https:\/\/tickets\.test\//,
+      missing: "No ticket open",
+    };
+  });
+  assert.deepEqual(ctl.openedURLs, []);
+  assert.deepEqual(ctl.alerts, ["No ticket open"]);
+});
+
+test("sources: a global regexp matches every time", (t) => {
+  const { ctl, spoon } = open(t, "com.example.App", "https://e.test/", (s) => {
+    s.sources["com.example.App"] = { match: /e\.test/g };
+  });
+  spoon.capture();
+  assert.equal(ctl.openedURLs.length, 2);
+});
+
+test("sources: only a lazy source asks for the page and retries", (t) => {
+  const { ctl, spoon } = setup(t, { running: false });
+  spoon.sources["com.example.App"] = { lazy: true };
+  const root = () => ctl.element({ role: "AXWindow" });
+  const app = front(ctl, "com.example.App", root());
+  spoon.capture();
+  assert.equal(app.axElement().attributeValue("AXManualAccessibility"), true);
+  assert.deepEqual(ctl.alerts, []);
+});
+
+test("bundleIDs lists the sources, including added and removed ones", (t) => {
+  const { spoon } = setup(t, { running: false });
+  spoon.sources["com.example.App"] = {};
+  delete spoon.sources["com.google.Chrome"];
+  assert.ok(spoon.bundleIDs.includes("com.example.App"));
+  assert.ok(spoon.bundleIDs.includes("com.apple.Safari"));
+  assert.ok(!spoon.bundleIDs.includes("com.google.Chrome"));
+});
+
+const amazon = {
+  match: /^https:\/\/www\.amazon\.com\/.*\/dp\/(\w+)/,
+  url: (m) => `https://www.amazon.com/dp/${m[1]}`,
+};
+
+for (const bundleID of ["com.apple.Safari", "com.brave.Browser"]) {
+  test(`rewrites: apply by URL, whatever the app: ${bundleID}`, (t) => {
+    const url = "https://www.amazon.com/Some-Thing/dp/B000123/ref=sr_1?x=1";
+    const { ctl } = open(t, bundleID, url, (s) => s.rewrites.push(amazon));
+    assert.equal(
+      captured(ctl)[1],
+      "[Open page](https://www.amazon.com/dp/B000123)",
+    );
+  });
+}
+
+test("rewrites: a rule's label wins over the source's", (t) => {
+  const { ctl } = open(t, "com.example.App", "https://a.test/1", (s) => {
+    s.sources["com.example.App"] = { label: "Open app" };
+    s.rewrites.push({
+      match: /a\.test\/(\d)/,
+      url: (m) => `https://b.test/${m[1]}`,
+      label: "Open B",
+    });
+  });
+  assert.equal(captured(ctl)[1], "[Open B](https://b.test/1)");
+});
+
+test("rewrites: the first matching rule wins", (t) => {
+  const { ctl } = open(t, "com.apple.Safari", "https://a.test/", (s) => {
+    s.rewrites.push(
+      { match: /a\.test/, url: () => "https://first.test/" },
+      { match: /a\.test/, url: () => "https://second.test/" },
+    );
+  });
+  assert.equal(captured(ctl)[1], "[Open page](https://first.test/)");
+});
+
+test("rewrites: the Fastmail permalink is a built-in rule, and can be removed", (t) => {
+  const { ctl } = open(t, "com.apple.Safari", MESSAGE_URL, (s) => {
+    s.rewrites.length = 0;
+  });
+  assert.equal(captured(ctl)[1], `[Open page](${MESSAGE_URL})`);
+});

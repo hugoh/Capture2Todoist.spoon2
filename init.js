@@ -13,39 +13,30 @@ const { warn } = createLog(name);
 let retry = null;
 
 /**
- * @typedef {object} Source
- * @property {(url: string) => boolean} accepts Whether a page can be captured.
- * @property {boolean} lazy Whether the app may only expose its page once asked to.
- * @property {string} missing The alert when there is no such page.
+ * @typedef {object} Source An app to capture from.
+ * @property {RegExp} [match] The URLs that can be captured. Default: any http(s) URL.
+ * @property {string} [label] The text of the link back. Default: "Open page".
+ * @property {boolean} [lazy] Whether the app may only expose its page once asked to.
+ * @property {string} [missing] The alert when there is no such page. Default: "No web page open".
+ */
+
+/**
+ * @typedef {object} Rewrite A link to use in place of a page's URL, whatever the app.
+ * @property {RegExp} match The URLs it applies to.
+ * @property {(match: RegExpExecArray) => string} url The link, from the match.
+ * @property {string} [label] The text of the link back, in place of the source's.
  */
 
 // A message URL ends in <thread id>.<message id>; a list or search view doesn't.
-/** @param {string} url */
-function isMessageURL(url) {
-  const path = /^https:\/\/app\.fastmail\.com(\/mail\/[^?#]*)/.exec(url)?.[1];
-  return path !== undefined && /\/[\w-]+\.[\w-]+$/.test(path);
-}
+const FASTMAIL_MESSAGE =
+  /^https:\/\/app\.fastmail\.com\/mail\/(?:[^?#]*\/)?[\w-]+\.[\w-]+(?=[?#]|$)/;
 
-/** @param {string} url */
-const isWebURL = (url) => /^https?:\/\//.test(url);
-
-/** @type {Partial<Record<string, Source>>} */
-const sources = {
-  "com.fastmail.mac.Fastmail": {
-    accepts: isMessageURL,
-    lazy: true,
-    missing: "No Fastmail message open",
-  },
-  "com.apple.Safari": {
-    accepts: isWebURL,
-    lazy: false,
-    missing: "No web page open",
-  },
-};
-
-for (const id of ["org.mozilla.firefox", "com.google.Chrome"]) {
-  sources[id] = { accepts: isWebURL, lazy: true, missing: "No web page open" };
-}
+/**
+ * @param {Source} source
+ * @param {string} url
+ */
+const accepts = (source, url) =>
+  url.search(source.match ?? /^https?:\/\//) !== -1;
 
 // Breadth first: the page is near the top of the tree, and each level costs a
 // round trip to the app, so a deep branch beside it is not walked first. A
@@ -62,7 +53,7 @@ function findPage(root, source) {
     for (const webArea of webAreas) {
       found = true;
       const url = pageURL(webArea, source);
-      if (source.accepts(url)) return { found, page: { webArea, url } };
+      if (accepts(source, url)) return { found, page: { webArea, url } };
     }
     level = level
       .filter((element) => element.role !== "AXWebArea")
@@ -74,7 +65,7 @@ function findPage(root, source) {
 /**
  * hs.ax returns AXURL as an NSURL with no properties; util.inspect() prints its
  * address. Relies on how HS2 formats native objects, so anything unexpected
- * fails the source's accepts() instead of making a bad task.
+ * fails the source's match instead of making a bad task.
  * @param {unknown} value
  */
 const urlText = (value) =>
@@ -88,9 +79,9 @@ const urlText = (value) =>
  */
 function pageURL(webArea, source) {
   const url = urlText(webArea.attributeValue("AXURL"));
-  if (source.accepts(url)) return url;
+  if (accepts(source, url)) return url;
   const document = webArea.attributeValue("AXDocument");
-  return typeof document === "string" && source.accepts(document)
+  return typeof document === "string" && accepts(source, document)
     ? document
     : url;
 }
@@ -121,25 +112,37 @@ const encode = (text) =>
 const permalink = (url) =>
   url.replace(/\/mail\/[^?#]*\//, "/mail/search:after%3A1970-01-01/");
 
-/** @param {string} url */
-function describe(url) {
-  if (isMessageURL(url)) return `[Open in Fastmail](${permalink(url)})`;
+/**
+ * @param {string} url
+ * @param {Source} source
+ */
+function describe(url, source) {
+  let link = withoutTracking(url);
+  let label = source.label ?? "Open page";
+  for (const rule of Capture2Todoist.rewrites) {
+    rule.match.lastIndex = 0;
+    const match = rule.match.exec(url);
+    if (!match) continue;
+    link = rule.url(match);
+    label = rule.label ?? label;
+    break;
+  }
   // A bare ")" would end the Markdown link.
-  const target = withoutTracking(url)
-    .replace(/\(/g, "%28")
-    .replace(/\)/g, "%29");
-  return `[Open page](${target})`;
+  return `[${label}](${link.replace(/\(/g, "%28").replace(/\)/g, "%29")})`;
 }
 
-/** @param {{ webArea: HSAXElement, url: string }} page */
-function openQuickAdd({ webArea, url }) {
-  // Fastmail and Chrome put the title in AXTitle, Safari and Firefox in AXDescription.
+/**
+ * @param {{ webArea: HSAXElement, url: string }} page
+ * @param {Source} source
+ */
+function openQuickAdd({ webArea, url }, source) {
+  // Fastmail and Chromium put the title in AXTitle, Safari and Firefox in AXDescription.
   const title =
     webArea.attributeValue("AXTitle") ||
     webArea.attributeValue("AXDescription") ||
     url;
   hs.urlevent.openURL(
-    `todoist://openquickadd?content=${encode(String(title))}&description=${encode(describe(url))}`,
+    `todoist://openquickadd?content=${encode(String(title))}&description=${encode(describe(url, source))}`,
   );
 }
 
@@ -162,28 +165,70 @@ function captureFrom(app, source, mayRetry) {
     return;
   }
   if (!page) {
-    if (found) warn(source.missing);
-    hs.ui.alert(source.missing).show();
+    const missing = source.missing ?? "No web page open";
+    if (found) warn(missing);
+    hs.ui.alert(missing).show();
     return;
   }
-  openQuickAdd(page);
+  openQuickAdd(page, source);
 }
 
 /**
  * Turns what's open in the frontmost app into a Todoist task: the message open
- * in the Fastmail app, or the page open in Safari, Firefox or Chrome. It opens Todoist's quick add
- * with the title as the task and a link back as its description. Nothing is
+ * in the Fastmail app, or the page open in a browser. It opens Todoist's quick
+ * add with the title as the task and a link back as its description. Nothing is
  * saved until you confirm it in Todoist. Hammerspoon needs Accessibility
  * permission.
  * @namespace Capture2Todoist
  */
 const Capture2Todoist = {
+  /**
+   * The apps to capture from, by bundle ID. Add or delete entries.
+   * @type {Partial<Record<string, Source>>}
+   */
+  sources: {
+    "com.fastmail.mac.Fastmail": {
+      match: FASTMAIL_MESSAGE,
+      lazy: true,
+      missing: "No Fastmail message open",
+    },
+    "com.apple.Safari": {},
+    "com.kagi.kagimacOS": {},
+    "com.google.Chrome": { lazy: true },
+    "com.brave.Browser": { lazy: true },
+    "com.microsoft.edgemac": { lazy: true },
+    "com.vivaldi.Vivaldi": { lazy: true },
+    "com.operasoftware.Opera": { lazy: true },
+    "org.mozilla.firefox": { lazy: true },
+    "app.zen-browser.zen": { lazy: true },
+  },
+
+  /**
+   * Links to use in place of a page's URL, whatever the app. The first rule
+   * that matches wins.
+   * @type {Rewrite[]}
+   */
+  rewrites: [
+    {
+      match: FASTMAIL_MESSAGE,
+      url: (match) => permalink(match.input),
+      label: "Open in Fastmail",
+    },
+  ],
+
+  /** The bundle IDs of the apps in `sources`, to register a hotkey for. */
+  get bundleIDs() {
+    return Object.keys(Capture2Todoist.sources);
+  },
+
   /** Opens Todoist's quick add, pre-filled from the frontmost app. */
   capture() {
     retry?.stop();
     const app = hs.application.frontmost();
-    const source = app?.bundleID ? sources[app.bundleID] : undefined;
-    if (app && source) captureFrom(app, source, source.lazy);
+    const source = app?.bundleID
+      ? Capture2Todoist.sources[app.bundleID]
+      : undefined;
+    if (app && source) captureFrom(app, source, source.lazy ?? false);
     else hs.ui.alert("Nothing to capture in this app").show();
     return Capture2Todoist;
   },
