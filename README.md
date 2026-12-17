@@ -5,7 +5,7 @@ Todoist task, with a link back to it:
 
 - **Fastmail app**: the open message. The link does not depend on the message's folder, so it keeps working
   after you move it (except to Spam or Trash).
-- **Safari, Firefox, Chrome, Brave, Edge, Vivaldi, Opera, Zen and Orion**: the current page, without `utm_*`, `fbclid` and `gclid` parameters. A Fastmail message open in
+- **Safari, Firefox, Chrome, Brave, Edge, Vivaldi, Opera, Zen and Orion**: the current page's URL. A Fastmail message open in
   a browser gets the same link as in the app.
 
 It replaces [Fastmail2Todoist.spoon2](https://github.com/hugoh/Fastmail2Todoist.spoon2), which only captured
@@ -70,8 +70,9 @@ capture.rewrites.push({
 
 ## Contributing
 
-PRs to add support for other apps are welcome. If the app shows a web page, it may only need its bundle ID
-added to `sources`. Please say which app and version you tried it with.
+PRs to add support for other apps are welcome. The built-in apps and link rewrites are data in
+[`lib/apps.json`](lib/apps.json): regular expressions are strings, and a rewrite's `url` is a template where `$1` is
+the first group of its `match`. If the app shows a web page, it may only need its bundle ID added to `sources` there. Please say which app and version you tried it with.
 
 ## Develop
 

@@ -2,6 +2,7 @@
 const util = require("util");
 const { name } = require("./spoon.json");
 const { createLog } = require("./lib/vendor/hs2-kit.js");
+const apps = require("./lib/apps.json");
 
 // Electron, Chrome and Firefox can build their accessibility tree asynchronously, once asked to.
 const TREE_DELAY = 1;
@@ -27,9 +28,22 @@ let retry = null;
  * @property {string} [label] The text of the link back, in place of the source's.
  */
 
-// A message URL ends in <thread id>.<message id>; a list or search view doesn't.
-const FASTMAIL_MESSAGE =
-  /^https:\/\/app\.fastmail\.com\/mail\/(?:[^?#]*\/)?[\w-]+\.[\w-]+(?=[?#]|$)/;
+/** @param {{ match?: string } & Omit<Source, "match">} declared */
+const toSource = ({ match, ...rest }) => ({
+  ...rest,
+  ...(match && { match: new RegExp(match) }),
+});
+
+/**
+ * A declared rewrite's `url` is a template: `$1` stands for the first group of
+ * `match`, as in String.replace().
+ * @param {{ match: string, url: string, label?: string }} declared
+ * @returns {Rewrite}
+ */
+function toRewrite({ match, url, label }) {
+  const pattern = new RegExp(match);
+  return { match: pattern, url: (m) => m.input.replace(pattern, url), label };
+}
 
 /**
  * @param {Source} source
@@ -86,18 +100,6 @@ function pageURL(webArea, source) {
     : url;
 }
 
-/** @param {string} param */
-const isTracking = (param) => /^(utm_[^=]*|fbclid|gclid)(=|$)/.test(param);
-
-/** @param {string} url */
-const withoutTracking = (url) =>
-  url.replace(/^([^?#]*)\?([^#]*)/, (_, base, query) => {
-    const kept = query
-      .split("&")
-      .filter((/** @type {string} */ param) => !isTracking(param));
-    return kept.length > 0 ? `${base}?${kept.join("&")}` : base;
-  });
-
 // encodeURIComponent leaves !'()* alone, and ")" would end the Markdown link.
 /** @param {string} text */
 const encode = (text) =>
@@ -106,18 +108,12 @@ const encode = (text) =>
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
 
-// A folder in the link would make it "not found" once the message is moved, so
-// point it at a search that matches all mail.
-/** @param {string} url */
-const permalink = (url) =>
-  url.replace(/\/mail\/[^?#]*\//, "/mail/search:after%3A1970-01-01/");
-
 /**
  * @param {string} url
  * @param {Source} source
  */
 function describe(url, source) {
-  let link = withoutTracking(url);
+  let link = url;
   let label = source.label ?? "Open page";
   for (const rule of Capture2Todoist.rewrites) {
     rule.match.lastIndex = 0;
@@ -186,35 +182,16 @@ const Capture2Todoist = {
    * The apps to capture from, by bundle ID. Add or delete entries.
    * @type {Partial<Record<string, Source>>}
    */
-  sources: {
-    "com.fastmail.mac.Fastmail": {
-      match: FASTMAIL_MESSAGE,
-      lazy: true,
-      missing: "No Fastmail message open",
-    },
-    "com.apple.Safari": {},
-    "com.kagi.kagimacOS": {},
-    "com.google.Chrome": { lazy: true },
-    "com.brave.Browser": { lazy: true },
-    "com.microsoft.edgemac": { lazy: true },
-    "com.vivaldi.Vivaldi": { lazy: true },
-    "com.operasoftware.Opera": { lazy: true },
-    "org.mozilla.firefox": { lazy: true },
-    "app.zen-browser.zen": { lazy: true },
-  },
+  sources: Object.fromEntries(
+    Object.entries(apps.sources).map(([id, source]) => [id, toSource(source)]),
+  ),
 
   /**
    * Links to use in place of a page's URL, whatever the app. The first rule
    * that matches wins.
    * @type {Rewrite[]}
    */
-  rewrites: [
-    {
-      match: FASTMAIL_MESSAGE,
-      url: (match) => permalink(match.input),
-      label: "Open in Fastmail",
-    },
-  ],
+  rewrites: apps.rewrites.map(toRewrite),
 
   /** The bundle IDs of the apps in `sources`, to register a hotkey for. */
   get bundleIDs() {

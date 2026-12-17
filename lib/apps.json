@@ -1,0 +1,25 @@
+{
+  "sources": {
+    "com.fastmail.mac.Fastmail": {
+      "match": "^https://app\\.fastmail\\.com/mail/(?:[^?#]*/)?[\\w-]+\\.[\\w-]+(?=[?#]|$)",
+      "lazy": true,
+      "missing": "No Fastmail message open"
+    },
+    "com.apple.Safari": {},
+    "com.kagi.kagimacOS": {},
+    "com.google.Chrome": { "lazy": true },
+    "com.brave.Browser": { "lazy": true },
+    "com.microsoft.edgemac": { "lazy": true },
+    "com.vivaldi.Vivaldi": { "lazy": true },
+    "com.operasoftware.Opera": { "lazy": true },
+    "org.mozilla.firefox": { "lazy": true },
+    "app.zen-browser.zen": { "lazy": true }
+  },
+  "rewrites": [
+    {
+      "match": "^https://app\\.fastmail\\.com/mail/(?:[^?#]*/)?([\\w-]+\\.[\\w-]+(?:[?#].*)?)$",
+      "url": "https://app.fastmail.com/mail/search:after%3A1970-01-01/$1",
+      "label": "Open in Fastmail"
+    }
+  ]
+}
