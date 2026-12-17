@@ -8,6 +8,12 @@ const MESSAGE_URL =
   "https://app.fastmail.com/mail/Inbox/AZkD-uu_I7gB.StlHYPecoMJJ?u=abc123";
 const LINK_PREFIX = "%2Fmail%2Fsearch%3Aafter%253A1970-01-01%2F";
 
+function front(ctl, bundleID, root) {
+  const app = ctl.addApp({ bundleID, focusedWindow: ctl.window(root) });
+  ctl.activate(bundleID);
+  return app;
+}
+
 function setup(
   t,
   {
@@ -31,9 +37,7 @@ function setup(
   });
   const expose = () => group.children.push(webArea);
   if (exposed) expose();
-  const app = running
-    ? ctl.addApp({ bundleID: BUNDLE_ID, focusedWindow: ctl.window(root) })
-    : null;
+  const app = running ? front(ctl, BUNDLE_ID, root) : null;
   return { hs, ctl, spoon, app, expose };
 }
 
@@ -106,7 +110,7 @@ test("finds the page without walking a deep unrelated subtree first", (t) => {
   });
   const page = ctl.element({ role: "AXGroup", children: [webArea] });
   const root = ctl.element({ role: "AXWindow", children: [chain, page] });
-  ctl.addApp({ bundleID: BUNDLE_ID, focusedWindow: ctl.window(root) });
+  front(ctl, BUNDLE_ID, root);
   spoon.capture();
   assert.equal(ctl.openedURLs.length, 1);
   assert.ok(walks <= 3, `walked ${walks} levels of the unrelated subtree`);
@@ -123,17 +127,126 @@ test("falls back to AXDocument when AXURL cannot be read as a URL", (t) => {
     },
   });
   const root = ctl.element({ role: "AXWindow", children: [webArea] });
-  ctl.addApp({ bundleID: BUNDLE_ID, focusedWindow: ctl.window(root) });
+  front(ctl, BUNDLE_ID, root);
   spoon.capture();
   assert.equal(ctl.openedURLs.length, 1);
   assert.ok(ctl.openedURLs[0].includes("AZkD-uu_I7gB.StlHYPecoMJJ"));
 });
 
-test("alerts when Fastmail is not running", (t) => {
+test("alerts when no app is frontmost", (t) => {
   const { ctl, spoon } = setup(t, { running: false });
   spoon.capture();
   assert.deepEqual(ctl.openedURLs, []);
-  assert.deepEqual(ctl.alerts, ["Fastmail is not running"]);
+  assert.deepEqual(ctl.alerts, ["Nothing to capture in this app"]);
+});
+
+test("alerts in an unsupported app, even with Fastmail running", (t) => {
+  const { ctl, spoon } = setup(t);
+  ctl.activate("com.apple.Terminal");
+  spoon.capture();
+  assert.deepEqual(ctl.openedURLs, []);
+  assert.deepEqual(ctl.alerts, ["Nothing to capture in this app"]);
+});
+
+const SAFARI = "com.apple.Safari";
+
+function safari(t, pages) {
+  const env = setup(t, { running: false });
+  const { ctl } = env;
+  const children = pages.map(({ url, title = "A page" }) =>
+    ctl.element({
+      role: "AXWebArea",
+      attributes: { AXURL: ctl.url(url), AXTitle: "", AXDescription: title },
+    }),
+  );
+  const app = front(ctl, SAFARI, ctl.element({ role: "AXWindow", children }));
+  return { ...env, app };
+}
+
+function captured(ctl) {
+  assert.equal(ctl.openedURLs.length, 1);
+  const match =
+    /^todoist:\/\/openquickadd\?content=([^&]*)&description=([^&]*)$/.exec(
+      ctl.openedURLs[0],
+    );
+  assert.ok(match, ctl.openedURLs[0]);
+  return match.slice(1).map(decodeURIComponent);
+}
+
+test("Safari: captures the page title from AXDescription, and its URL", (t) => {
+  const { ctl, spoon } = safari(t, [
+    { url: "https://example.com/a?b=1#c", title: "Example" },
+  ]);
+  spoon.capture();
+  assert.deepEqual(captured(ctl), [
+    "Example",
+    "[Open page](https://example.com/a?b=1#c)",
+  ]);
+});
+
+test("Safari: uses the URL as the task when the page has no title", (t) => {
+  const { ctl, spoon } = safari(t, [{ url: "http://example.com/", title: "" }]);
+  spoon.capture();
+  assert.equal(captured(ctl)[0], "http://example.com/");
+});
+
+test("Safari: parentheses in the URL don't end the Markdown link", (t) => {
+  const { ctl, spoon } = safari(t, [
+    { url: "https://en.wikipedia.org/wiki/Mercury_(planet)" },
+  ]);
+  spoon.capture();
+  assert.equal(
+    captured(ctl)[1],
+    "[Open page](https://en.wikipedia.org/wiki/Mercury_%28planet%29)",
+  );
+});
+
+for (const [url, clean] of [
+  ["https://e.com/?utm_source=x&id=7&utm_medium=y", "https://e.com/?id=7"],
+  ["https://e.com/p?fbclid=abc", "https://e.com/p"],
+  ["https://e.com/p?gclid=abc#top", "https://e.com/p#top"],
+  ["https://e.com/p?q=a%20b&flag", "https://e.com/p?q=a%20b&flag"],
+  ["https://e.com/#/route?utm_source=x", "https://e.com/#/route?utm_source=x"],
+]) {
+  test(`Safari: strips tracking parameters: ${url}`, (t) => {
+    const { ctl, spoon } = safari(t, [{ url }]);
+    spoon.capture();
+    assert.equal(captured(ctl)[1], `[Open page](${clean})`);
+  });
+}
+
+test("Safari: a Fastmail message gets the folder-independent link", (t) => {
+  const { ctl, spoon } = safari(t, [{ url: MESSAGE_URL }]);
+  spoon.capture();
+  assert.equal(
+    captured(ctl)[1],
+    "[Open in Fastmail](https://app.fastmail.com/mail/search:after%3A1970-01-01/AZkD-uu_I7gB.StlHYPecoMJJ?u=abc123)",
+  );
+});
+
+test("Safari: skips web areas that are not web pages", (t) => {
+  const { ctl, spoon } = safari(t, [
+    { url: "inspector-resource:///Main.html" },
+    { url: "https://example.com/" },
+  ]);
+  spoon.capture();
+  assert.equal(captured(ctl)[1], "[Open page](https://example.com/)");
+});
+
+for (const url of ["about:blank", "file:///tmp/x.html", "[object NSURL]"]) {
+  test(`Safari: alerts when no web page is open: ${url}`, (t) => {
+    const { ctl, spoon } = safari(t, [{ url }]);
+    spoon.capture();
+    assert.deepEqual(ctl.openedURLs, []);
+    assert.deepEqual(ctl.alerts, ["No web page open"]);
+  });
+}
+
+test("Safari: alerts at once, without the Electron retry", (t) => {
+  const { ctl, spoon, app } = safari(t, []);
+  spoon.capture();
+  assert.deepEqual(ctl.alerts, ["No web page open"]);
+  assert.ok(!app.axElement().attributeValue("AXManualAccessibility"));
 });
 
 test("turns on Electron accessibility and retries when the page is not exposed yet", async (t) => {
@@ -179,3 +292,48 @@ test("capture can be bound to a hotkey, which stop() leaves alone", (t) => {
   ctl.hotkeys[0].onPressed();
   assert.equal(ctl.openedURLs.length, 1);
 });
+
+for (const [name, bundleID, titleAttribute] of [
+  ["Firefox", "org.mozilla.firefox", "AXDescription"],
+  ["Chrome", "com.google.Chrome", "AXTitle"],
+]) {
+  const page = (ctl) =>
+    ctl.element({
+      role: "AXWebArea",
+      attributes: {
+        AXURL: ctl.url("https://example.com/"),
+        AXTitle: "",
+        AXDescription: "",
+        [titleAttribute]: "Example",
+      },
+    });
+
+  test(`${name}: captures the page title from ${titleAttribute}, and its URL`, (t) => {
+    const { ctl, spoon } = setup(t, { running: false });
+    front(
+      ctl,
+      bundleID,
+      ctl.element({ role: "AXWindow", children: [page(ctl)] }),
+    );
+    spoon.capture();
+    assert.deepEqual(captured(ctl), [
+      "Example",
+      "[Open page](https://example.com/)",
+    ]);
+  });
+
+  test(`${name}: asks for the page and retries when it is not exposed yet`, async (t) => {
+    const { ctl, spoon } = setup(t, { running: false });
+    const children = [];
+    const app = front(
+      ctl,
+      bundleID,
+      ctl.element({ role: "AXWindow", children }),
+    );
+    spoon.capture();
+    assert.equal(app.axElement().attributeValue("AXManualAccessibility"), true);
+    children.push(page(ctl));
+    await ctl.advance(1);
+    assert.equal(captured(ctl)[0], "Example");
+  });
+}

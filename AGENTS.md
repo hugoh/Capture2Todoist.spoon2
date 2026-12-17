@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repository is Fastmail2Todoist, a Spoon (plugin) for Hammerspoon 2, a macOS automation app scripted in JavaScript. It is
+This repository is Capture2Todoist, a Spoon (plugin) for Hammerspoon 2, a macOS automation app scripted in JavaScript. It is
 one Spoon per repository, made with `hs2-spoon new` from [@hugoha/hs2-tools](https://github.com/hugoh/hs2-tools).
 
 Before changing the Spoon, read the skill in

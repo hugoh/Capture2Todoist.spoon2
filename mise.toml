@@ -24,7 +24,7 @@ node --test
 """
 
 [tasks.package]
-description = "Build AppSpecificHotkeys.spoon2.zip, stamped with $VERSION"
+description = "Build Capture2Todoist.spoon2.zip, stamped with $VERSION"
 run = """
 set -eu
 npm ci --silent

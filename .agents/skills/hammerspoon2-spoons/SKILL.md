@@ -3,7 +3,7 @@ name: hammerspoon2-spoons
 description: Write, change, review or document the Hammerspoon 2 Spoon in this repository (spoon.json and init.js), and use its test, lint, docs and release tooling. Use for any work on its code, settings, hotkeys, tests or documentation.
 ---
 
-# Hammerspoon 2 Spoon: Fastmail2Todoist
+# Hammerspoon 2 Spoon: Capture2Todoist
 
 This repository holds one Spoon for [Hammerspoon 2](https://github.com/Hammerspoon/Hammerspoon2), a macOS automation
 app that runs JavaScript in JavaScriptCore.
@@ -25,7 +25,7 @@ For exact API signatures, read the declarations in `node_modules/hs2-mock/types/
 
 ## Conventions
 
-1. **`init.js` sets `module.exports` once, at the top level, to an object**, tagged `@namespace Fastmail2Todoist` in its
+1. **`init.js` sets `module.exports` once, at the top level, to an object**, tagged `@namespace Capture2Todoist` in its
    overview comment so the docs list each member. Every export has a `/** */` comment.
 2. **Settings are properties of the exported object**, set to their defaults, and read from the object each time they
    are used, never copied into variables: users change them after loading (`hs.spoons.use(..., { config })` just
@@ -54,6 +54,6 @@ For exact API signatures, read the declarations in `node_modules/hs2-mock/types/
 
 Tests load the Spoon into [hs2-mock](https://github.com/hugoh/hs2-mock) with `loadSpoon()`. You can't run Hammerspoon 2
 from a Linux session: say which behaviour you couldn't test, so the user can try it with
-`hs.spoons.use("Fastmail2Todoist", { path: "~/Code/hugoh/Fastmail2Todoist.spoon2" })`.
+`hs.spoons.use("Capture2Todoist", { path: "~/Code/hugoh/Fastmail2Todoist.spoon2" })`.
 
 Commits follow Conventional Commits (a `fix:` or `feat:` releases; `chore:` doesn't).

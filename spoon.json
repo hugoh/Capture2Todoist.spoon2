@@ -1,7 +1,7 @@
 {
-  "name": "Fastmail2Todoist",
+  "name": "Capture2Todoist",
   "author": "Hugo Haas",
   "version": "0.0.0",
-  "description": "Turns the message open in Fastmail into a Todoist task",
+  "description": "Turns the Fastmail message or web page you have open into a Todoist task",
   "minimumHSVersion": "1.0.0-beta.4"
 }
