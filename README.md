@@ -68,6 +68,11 @@ capture.rewrites.push({
 });
 ```
 
+## Contributing
+
+PRs to add support for other apps are welcome. If the app shows a web page, it may only need its bundle ID
+added to `sources`. Please say which app and version you tried it with.
+
 ## Develop
 
 `mise run test` type-checks and tests against [hs2-mock](https://github.com/hugoh/hs2-mock). To run the

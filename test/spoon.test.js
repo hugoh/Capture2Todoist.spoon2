@@ -202,11 +202,17 @@ test("Safari: parentheses in the URL don't end the Markdown link", (t) => {
 });
 
 for (const [url, clean] of [
-  ["https://e.com/?utm_source=x&id=7&utm_medium=y", "https://e.com/?id=7"],
-  ["https://e.com/p?fbclid=abc", "https://e.com/p"],
-  ["https://e.com/p?gclid=abc#top", "https://e.com/p#top"],
-  ["https://e.com/p?q=a%20b&flag", "https://e.com/p?q=a%20b&flag"],
-  ["https://e.com/#/route?utm_source=x", "https://e.com/#/route?utm_source=x"],
+  [
+    "https://example.com/?utm_source=x&id=7&utm_medium=y",
+    "https://example.com/?id=7",
+  ],
+  ["https://example.com/p?fbclid=abc", "https://example.com/p"],
+  ["https://example.com/p?gclid=abc#top", "https://example.com/p#top"],
+  ["https://example.com/p?q=a%20b&flag", "https://example.com/p?q=a%20b&flag"],
+  [
+    "https://example.com/#/route?utm_source=x",
+    "https://example.com/#/route?utm_source=x",
+  ],
 ]) {
   test(`Safari: strips tracking parameters: ${url}`, (t) => {
     const { ctl, spoon } = safari(t, [{ url }]);
