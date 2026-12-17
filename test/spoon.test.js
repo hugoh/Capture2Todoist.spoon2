@@ -201,25 +201,12 @@ test("Safari: parentheses in the URL don't end the Markdown link", (t) => {
   );
 });
 
-for (const [url, clean] of [
-  [
-    "https://example.com/?utm_source=x&id=7&utm_medium=y",
-    "https://example.com/?id=7",
-  ],
-  ["https://example.com/p?fbclid=abc", "https://example.com/p"],
-  ["https://example.com/p?gclid=abc#top", "https://example.com/p#top"],
-  ["https://example.com/p?q=a%20b&flag", "https://example.com/p?q=a%20b&flag"],
-  [
-    "https://example.com/#/route?utm_source=x",
-    "https://example.com/#/route?utm_source=x",
-  ],
-]) {
-  test(`Safari: strips tracking parameters: ${url}`, (t) => {
-    const { ctl, spoon } = safari(t, [{ url }]);
-    spoon.capture();
-    assert.equal(captured(ctl)[1], `[Open page](${clean})`);
-  });
-}
+test("Safari: the URL is captured as is, tracking parameters included", (t) => {
+  const url = "https://example.com/?utm_source=x&id=7&fbclid=abc";
+  const { ctl, spoon } = safari(t, [{ url }]);
+  spoon.capture();
+  assert.equal(captured(ctl)[1], `[Open page](${url})`);
+});
 
 test("Safari: a Fastmail message gets the folder-independent link", (t) => {
   const { ctl, spoon } = safari(t, [{ url: MESSAGE_URL }]);
@@ -469,4 +456,25 @@ test("rewrites: the Fastmail permalink is a built-in rule, and can be removed", 
     s.rewrites.length = 0;
   });
   assert.equal(captured(ctl)[1], `[Open page](${MESSAGE_URL})`);
+});
+
+test("apps.json: the built-in apps and rewrites are declared as data", (t) => {
+  const apps = require("../lib/apps.json");
+  const { spoon } = setup(t, { running: false });
+  assert.deepEqual(Object.keys(spoon.sources), Object.keys(apps.sources));
+  assert.equal(spoon.rewrites.length, apps.rewrites.length);
+  assert.ok(spoon.sources[BUNDLE_ID].match instanceof RegExp);
+  assert.equal(spoon.sources[BUNDLE_ID].lazy, true);
+  assert.equal(typeof spoon.rewrites[0].url, "function");
+});
+
+test("apps.json: every pattern compiles, and a rewrite is a url template", () => {
+  const apps = require("../lib/apps.json");
+  for (const source of Object.values(apps.sources)) {
+    if (source.match) new RegExp(source.match);
+  }
+  for (const rule of apps.rewrites) {
+    new RegExp(rule.match);
+    assert.equal(typeof rule.url, "string");
+  }
 });
