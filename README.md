@@ -8,8 +8,8 @@ Todoist task, with a link back to it:
 - **Safari, Firefox, Chrome, Brave, Edge, Vivaldi, Opera, Zen and Orion**: the current page, without `utm_*`, `fbclid` and `gclid` parameters. A Fastmail message open in
   a browser gets the same link as in the app.
 
-It was called Fastmail2Todoist; the Hammerspoon 1 version is still
-[Fastmail2Todoist.spoon](https://github.com/hugoh/Fastmail2Todoist.spoon).
+It replaces [Fastmail2Todoist.spoon2](https://github.com/hugoh/Fastmail2Todoist.spoon2), which only captured
+from Fastmail.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ Hammerspoon 2 with Accessibility permission, and the Todoist Mac app.
 ## Install
 
 Download `Capture2Todoist.spoon2.zip` from the
-[latest release](https://github.com/hugoh/Fastmail2Todoist.spoon2/releases/latest), unzip it, and
+[latest release](https://github.com/hugoh/Capture2Todoist.spoon2/releases/latest), unzip it, and
 double-click `Capture2Todoist.spoon2`.
 
 ## Configure
@@ -71,4 +71,4 @@ capture.rewrites.push({
 ## Develop
 
 `mise run test` type-checks and tests against [hs2-mock](https://github.com/hugoh/hs2-mock). To run the
-working copy: `hs.spoons.load("Capture2Todoist", { path: "~/Code/hugoh/Fastmail2Todoist.spoon2" })`.
+working copy: `hs.spoons.load("Capture2Todoist", { path: "~/Code/hugoh/Capture2Todoist.spoon2" })`.

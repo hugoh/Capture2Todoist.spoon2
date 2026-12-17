@@ -54,6 +54,6 @@ For exact API signatures, read the declarations in `node_modules/hs2-mock/types/
 
 Tests load the Spoon into [hs2-mock](https://github.com/hugoh/hs2-mock) with `loadSpoon()`. You can't run Hammerspoon 2
 from a Linux session: say which behaviour you couldn't test, so the user can try it with
-`hs.spoons.use("Capture2Todoist", { path: "~/Code/hugoh/Fastmail2Todoist.spoon2" })`.
+`hs.spoons.use("Capture2Todoist", { path: "~/Code/hugoh/Capture2Todoist.spoon2" })`.
 
 Commits follow Conventional Commits (a `fix:` or `feat:` releases; `chore:` doesn't).
