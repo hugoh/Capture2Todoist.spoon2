@@ -17,35 +17,59 @@ Hammerspoon 2 with Accessibility permission, and the Todoist Mac app.
 
 ## Install
 
-Download `Capture2Todoist.spoon2.zip` from the
-[latest release](https://github.com/hugoh/Capture2Todoist.spoon2/releases/latest), unzip it, and
-double-click `Capture2Todoist.spoon2`.
-
-## Configure
+Add this to your Hammerspoon 2 config:
 
 ```js
 hs.spoons.use("Capture2Todoist", {
+  source:
+    "https://github.com/hugoh/Capture2Todoist.spoon2/releases/latest/download/Capture2Todoist.spoon2.zip",
   hotkeys: "default", // capture on ctrl+alt+cmd+I
 });
 ```
 
+The first time it runs, it downloads and installs the Spoon in the background, with a notification when it is ready.
+After that it loads the installed copy.
+
+- **Update**: run `hs.spoons.update("Capture2Todoist")` in the console, then reload your config.
+- **Pin a version**: use a [release](https://github.com/hugoh/Capture2Todoist.spoon2/releases)'s own zip URL as `source`, and
+  its SHA-256, shown on the release page, as `sha256`.
+- **Install by hand**: download `Capture2Todoist.spoon2.zip` from the
+  [latest release](https://github.com/hugoh/Capture2Todoist.spoon2/releases/latest), unzip it, and double-click
+  `Capture2Todoist.spoon2`. `source` is then not needed, but `hs.spoons.update()` can't update it.
+
+Use the release zip, not `source: "hugoh/Capture2Todoist.spoon2"`: the repository is not a ready-to-run Spoon.
+
+## Configure
+
 To have the hotkey only in the apps it can capture from, use
-[AppSpecificHotkeys](https://github.com/hugoh/AppSpecificHotkeys.spoon2):
+[AppSpecificHotkeys](https://github.com/hugoh/AppSpecificHotkeys.spoon2), with this instead of the call above:
 
 ```js
-const capture = hs.spoons.load("Capture2Todoist");
-const hotkeys = hs.spoons.load("AppSpecificHotkeys");
-for (const id of capture.bundleIDs) {
-  hotkeys.register(id, [
-    { mods: ["ctrl", "alt"], key: "space", func: () => capture.capture() },
-  ]);
-}
-hotkeys.start();
+Promise.all([
+  hs.spoons.use("Capture2Todoist", {
+    source:
+      "https://github.com/hugoh/Capture2Todoist.spoon2/releases/latest/download/Capture2Todoist.spoon2.zip",
+  }),
+  hs.spoons.use("AppSpecificHotkeys", {
+    source:
+      "https://github.com/hugoh/AppSpecificHotkeys.spoon2/releases/latest/download/AppSpecificHotkeys.spoon2.zip",
+  }),
+])
+  .then(([capture, hotkeys]) => {
+    for (const id of capture.bundleIDs) {
+      hotkeys.register(id, [
+        { mods: ["ctrl", "alt"], key: "space", func: () => capture.capture() },
+      ]);
+    }
+    hotkeys.start();
+  })
+  .catch((err) => console.error(err.message));
 ```
 
 ### Other apps
 
-An app that shows a web page can be added by bundle ID, before registering hotkeys. All fields are optional.
+An app that shows a web page can be added by bundle ID, in Capture2Todoist's `fn: (capture) => { ... }` option. All
+fields are optional.
 
 ```js
 capture.sources["com.example.App"] = {
@@ -58,7 +82,7 @@ capture.sources["com.example.App"] = {
 
 ### Other links
 
-A rewrite replaces the link for matching URLs, whatever app they are open in. The first match wins.
+A rewrite replaces the link for matching URLs, whatever app they are open in. The first match wins. Add it in `fn` too.
 
 ```js
 capture.rewrites.push({
