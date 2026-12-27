@@ -1,4 +1,5 @@
 // @ts-check
+// biome-ignore lint/style/useNodejsImportProtocol: Hammerspoon 2 has "util", but not "node:util".
 const util = require("util");
 const { name } = require("./spoon.json");
 const { createLog } = require("./lib/vendor/hs2-kit.js");
@@ -19,6 +20,13 @@ let retry = null;
  * @property {string} [label] The text of the link back. Default: "Open page".
  * @property {boolean} [lazy] Whether the app may only expose its page once asked to.
  * @property {string} [missing] The alert when there is no such page. Default: "No web page open".
+ * @property {WindowTitle} [window] Captures from the window's title instead of a web page.
+ */
+
+/**
+ * @typedef {object} WindowTitle How to read a window's title.
+ * @property {RegExp} match The titles that can be captured. The first group is the task.
+ * @property {(match: RegExpExecArray) => string} url The link back, from the match.
  */
 
 /**
@@ -28,10 +36,25 @@ let retry = null;
  * @property {string} [label] The text of the link back, in place of the source's.
  */
 
-/** @param {{ match?: string } & Omit<Source, "match">} declared */
-const toSource = ({ match, ...rest }) => ({
+/**
+ * @param {{ match?: string, window?: { match: string, url: string } } & Omit<Source, "match" | "window">} declared
+ * @returns {Source}
+ */
+const toSource = ({ match, window, ...rest }) => ({
   ...rest,
   ...(match && { match: new RegExp(match) }),
+  ...(window && { window: toWindowTitle(window) }),
+});
+
+/**
+ * A declared window's `url` is a template: `$1` stands for the first group of
+ * `match`, percent-encoded.
+ * @param {{ match: string, url: string }} declared
+ * @returns {WindowTitle}
+ */
+const toWindowTitle = ({ match, url }) => ({
+  match: new RegExp(match),
+  url: (m) => url.replace(/\$(\d)/g, (_, group) => encode(m[group] ?? "")),
 });
 
 /**
@@ -137,9 +160,40 @@ function openQuickAdd({ webArea, url }, source) {
     webArea.attributeValue("AXTitle") ||
     webArea.attributeValue("AXDescription") ||
     url;
+  quickAdd(String(title), url, source);
+}
+
+/**
+ * @param {string} title
+ * @param {string} url
+ * @param {Source} source
+ */
+function quickAdd(title, url, source) {
   hs.urlevent.openURL(
-    `todoist://openquickadd?content=${encode(String(title))}&description=${encode(describe(url, source))}`,
+    `todoist://openquickadd?content=${encode(title)}&description=${encode(describe(url, source))}`,
   );
+}
+
+/** @param {HSApplication} app */
+function windowRoot(app) {
+  const window = app.focusedWindow ?? app.mainWindow;
+  return window && hs.ax.windowElement(window);
+}
+
+/** @param {Source} source */
+const missingMessage = (source) => source.missing ?? "No web page open";
+
+/**
+ * @param {HSApplication} app
+ * @param {Source} source
+ * @param {WindowTitle} window
+ */
+function captureTitle(app, source, window) {
+  const title = windowRoot(app)?.attributeValue("AXTitle");
+  window.match.lastIndex = 0;
+  const match = window.match.exec(String(title ?? ""));
+  if (match) quickAdd(match[1] ?? match[0], window.url(match), source);
+  else hs.ui.alert(missingMessage(source)).show();
 }
 
 /**
@@ -148,8 +202,7 @@ function openQuickAdd({ webArea, url }, source) {
  * @param {boolean} mayRetry
  */
 function captureFrom(app, source, mayRetry) {
-  const window = app.focusedWindow ?? app.mainWindow;
-  const root = window && hs.ax.windowElement(window);
+  const root = windowRoot(app);
   const { found, page } = root
     ? findPage(root, source)
     : { found: false, page: null };
@@ -161,7 +214,7 @@ function captureFrom(app, source, mayRetry) {
     return;
   }
   if (!page) {
-    const missing = source.missing ?? "No web page open";
+    const missing = missingMessage(source);
     if (found) warn(missing);
     hs.ui.alert(missing).show();
     return;
@@ -171,7 +224,7 @@ function captureFrom(app, source, mayRetry) {
 
 /**
  * Turns what's open in the frontmost app into a Todoist task: the message open
- * in the Fastmail app, or the page open in a browser. It opens Todoist's quick
+ * in the Fastmail app, the note open in Obsidian, or the page open in a browser. It opens Todoist's quick
  * add with the title as the task and a link back as its description. Nothing is
  * saved until you confirm it in Todoist. Hammerspoon needs Accessibility
  * permission.
@@ -205,7 +258,8 @@ const Capture2Todoist = {
     const source = app?.bundleID
       ? Capture2Todoist.sources[app.bundleID]
       : undefined;
-    if (app && source) captureFrom(app, source, source.lazy ?? false);
+    if (app && source?.window) captureTitle(app, source, source.window);
+    else if (app && source) captureFrom(app, source, source.lazy ?? false);
     else hs.ui.alert("Nothing to capture in this app").show();
     return Capture2Todoist;
   },

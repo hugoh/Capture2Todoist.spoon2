@@ -5,6 +5,14 @@
       "lazy": true,
       "missing": "No Fastmail message open"
     },
+    "md.obsidian": {
+      "window": {
+        "match": "^(.+) - (.+) - Obsidian v?\\d[\\d.]*$",
+        "url": "obsidian://open?vault=$2&file=$1"
+      },
+      "label": "Open in Obsidian",
+      "missing": "No Obsidian note open"
+    },
     "com.apple.Safari": {},
     "com.kagi.kagimacOS": {},
     "com.google.Chrome": { "lazy": true },
