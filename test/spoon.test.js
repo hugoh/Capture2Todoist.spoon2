@@ -478,3 +478,66 @@ test("apps.json: every pattern compiles, and a rewrite is a url template", () =>
     assert.equal(typeof rule.url, "string");
   }
 });
+
+const OBSIDIAN = "md.obsidian";
+
+function titled(t, bundleID, title, configure = () => {}) {
+  const env = setup(t, { running: false });
+  const { ctl, spoon } = env;
+  configure(spoon);
+  const attributes = { AXTitle: title };
+  const root = ctl.element({ role: "AXWindow", attributes });
+  const app = front(ctl, bundleID, root);
+  spoon.capture();
+  return { ...env, app };
+}
+
+for (const [title, note, link] of [
+  ["My Note - Work - Obsidian 1.16.2", "My Note", "vault=Work&file=My%20Note"],
+  ["A - B - Work - Obsidian 1.16.2", "A - B", "vault=Work&file=A%20-%20B"],
+  [
+    "Q&A (x) #1 $2 - My Vault - Obsidian v1.5.3",
+    "Q&A (x) #1 $2",
+    "vault=My%20Vault&file=Q%26A%20%28x%29%20%231%20%242",
+  ],
+]) {
+  test(`Obsidian: links to the note by vault and name: ${title}`, (t) => {
+    const { ctl } = titled(t, OBSIDIAN, title);
+    assert.deepEqual(captured(ctl), [
+      note,
+      `[Open in Obsidian](obsidian://open?${link})`,
+    ]);
+  });
+}
+
+for (const title of ["Obsidian", "Work - Obsidian 1.16.2", ""]) {
+  test(`Obsidian: alerts at once when no note is open: "${title}"`, (t) => {
+    const { ctl, app } = titled(t, OBSIDIAN, title);
+    assert.deepEqual(ctl.openedURLs, []);
+    assert.deepEqual(ctl.alerts, ["No Obsidian note open"]);
+    assert.ok(!app.axElement().attributeValue("AXManualAccessibility"));
+  });
+}
+
+test("Obsidian: alerts when the app has no window", (t) => {
+  const { ctl, spoon } = setup(t, { running: false });
+  ctl.addApp({ bundleID: OBSIDIAN, focusedWindow: null, mainWindow: null });
+  ctl.activate(OBSIDIAN);
+  spoon.capture();
+  assert.deepEqual(ctl.alerts, ["No Obsidian note open"]);
+});
+
+test("sources: an added app can be captured from its window title", (t) => {
+  const { ctl, spoon } = titled(t, "com.example.App", "Doc 7 | App", (s) => {
+    s.sources["com.example.App"] = {
+      window: {
+        match: /^(Doc (\d+)) \| App$/g,
+        url: (m) => `example://doc/${m[2]}`,
+      },
+      label: "Open doc",
+    };
+  });
+  assert.deepEqual(captured(ctl), ["Doc 7", "[Open doc](example://doc/7)"]);
+  spoon.capture();
+  assert.equal(ctl.openedURLs.length, 2);
+});
