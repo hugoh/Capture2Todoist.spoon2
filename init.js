@@ -1,4 +1,5 @@
 // @ts-check
+// biome-ignore lint/style/useNodejsImportProtocol: Hammerspoon 2 has "util", but not "node:util".
 const util = require("util");
 const { name } = require("./spoon.json");
 const { createLog } = require("./lib/vendor/hs2-kit.js");
